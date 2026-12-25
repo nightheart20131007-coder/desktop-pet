@@ -1,6 +1,7 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, globalShortcut, shell, clipboard, dialog, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { exec, spawn } = require('child_process');
 
 let petWindow = null;
 let chatWindow = null;
@@ -105,6 +106,78 @@ ipcMain.handle('window:drag', (e, dx, dy) => {
   }
 });
 ipcMain.handle('app:quit', () => app.quit());
+
+// ==================== 控制电脑（帮工作）能力 ====================
+// 默认关闭，且每次敏感操作需经用户确认（由渲染层弹确认框）
+ipcMain.handle('pc:openUrl', async (e, url) => {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+    return { ok: false, error: '仅支持 http/https 链接' };
+  }
+  try { await shell.openExternal(url); return { ok: true }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+
+ipcMain.handle('pc:openPath', async (e, target) => {
+  if (typeof target !== 'string' || !target) return { ok: false, error: '路径为空' };
+  try { await shell.openPath(target); return { ok: true }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+
+ipcMain.handle('pc:openApp', async (e, appName) => {
+  // 仅允许打开常见系统应用（白名单），避免任意命令
+  const map = {
+    '记事本': 'notepad',
+    'notepad': 'notepad',
+    '计算器': 'calc',
+    'calc': 'calc',
+    '画图': 'mspaint',
+    'mspaint': 'mspaint',
+    '资源管理器': 'explorer',
+    'explorer': 'explorer',
+    'cmd': 'cmd',
+    '命令提示符': 'cmd',
+    '任务管理器': 'taskmgr',
+    'taskmgr': 'taskmgr',
+    '记事本2': 'notepad'
+  };
+  const cmd = map[appName] || map[String(appName).toLowerCase()];
+  if (!cmd) return { ok: false, error: '不支持的应用：' + appName };
+  try {
+    await new Promise((res, rej) => {
+      const p = spawn(cmd, [], { detached: true, stdio: 'ignore' });
+      p.on('error', rej);
+      p.unref();
+      res();
+    });
+    return { ok: true };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+
+ipcMain.handle('pc:clipboardRead', () => ({ ok: true, text: clipboard.readText() }));
+ipcMain.handle('pc:clipboardWrite', (e, text) => {
+  clipboard.writeText(String(text || ''));
+  return { ok: true };
+});
+
+ipcMain.handle('pc:runCommand', async (e, command) => {
+  // 执行 shell 命令：必须用户已确认（渲染层确认后才会调用）
+  if (typeof command !== 'string' || !command.trim()) return { ok: false, error: '命令为空' };
+  return await new Promise((resolve) => {
+    exec(command, { timeout: 30000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) resolve({ ok: false, error: err.message, stdout, stderr });
+      else resolve({ ok: true, stdout, stderr });
+    });
+  });
+});
+
+ipcMain.handle('pc:screenshot', async (e) => {
+  try {
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+    if (!sources.length) return { ok: false, error: '未获取到屏幕' };
+    const img = sources[0].thumbnail.toDataURL();
+    return { ok: true, dataUrl: img };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
 
 app.whenReady().then(() => {
   createPetWindow();

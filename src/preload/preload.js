@@ -7,5 +7,13 @@ contextBridge.exposeInMainWorld('api', {
   minimizeChat: () => ipcRenderer.invoke('window:minimizeChat'),
   closeChat: () => ipcRenderer.invoke('window:closeChat'),
   dragWindow: (dx, dy) => ipcRenderer.invoke('window:drag', dx, dy),
-  quit: () => ipcRenderer.invoke('app:quit')
+  quit: () => ipcRenderer.invoke('app:quit'),
+  // 控制电脑能力
+  pcOpenUrl: (url) => ipcRenderer.invoke('pc:openUrl', url),
+  pcOpenPath: (target) => ipcRenderer.invoke('pc:openPath', target),
+  pcOpenApp: (appName) => ipcRenderer.invoke('pc:openApp', appName),
+  pcClipboardRead: () => ipcRenderer.invoke('pc:clipboardRead'),
+  pcClipboardWrite: (text) => ipcRenderer.invoke('pc:clipboardWrite', text),
+  pcRunCommand: (command) => ipcRenderer.invoke('pc:runCommand', command),
+  pcScreenshot: () => ipcRenderer.invoke('pc:screenshot')
 });

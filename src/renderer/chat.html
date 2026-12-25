@@ -60,6 +60,8 @@
   #sendBtn:disabled { background: #c0c9d9; cursor: not-allowed; }
   #micBtn { border: none; background: #f0f2f5; color: var(--text); border-radius: 10px; width: 44px; cursor: pointer; font-size: 18px; }
   #micBtn.recording { background: #f56c6c; color: #fff; }
+  #stopSpeakBtn { border: none; background: #f0f2f5; color: var(--text); border-radius: 10px; width: 44px; cursor: pointer; font-size: 18px; }
+  #stopSpeakBtn:hover { background: #e4e7ed; }
 
   .settings-panel {
     display: none;
@@ -74,6 +76,7 @@
     flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
   }
   .settings-panel input[type="checkbox"] { flex: none; width: 18px; height: 18px; }
+  .settings-panel input[type="range"] { flex: 1; accent-color: var(--primary); }
   .settings-panel .hint { font-size: 12px; color: var(--muted); }
 </style>
 </head>
@@ -123,9 +126,19 @@
     <span class="hint">使用本地模型（LM Studio / Ollama）</span>
   </div>
   <div class="row">
-    <label>语音助手</label>
+    <label>语音输入</label>
     <input type="checkbox" id="voiceCheck" />
-    <span class="hint">启用语音对话</span>
+    <span class="hint">启用语音识别输入（🎤）</span>
+  </div>
+  <div class="row">
+    <label>TTS 朗读</label>
+    <input type="checkbox" id="ttsCheck" />
+    <span class="hint">AI 回复自动语音朗读</span>
+  </div>
+  <div class="row">
+    <label>朗读语速</label>
+    <input type="range" id="ttsRateRange" min="0.5" max="2" step="0.1" value="1" />
+    <span class="hint" id="ttsRateVal">1.0x</span>
   </div>
   <div class="row">
     <label>控制电脑</label>
@@ -138,6 +151,7 @@
 
 <div id="inputBar">
   <button id="micBtn" title="语音输入">🎤</button>
+  <button id="stopSpeakBtn" title="停止朗读">🔇</button>
   <textarea id="input" placeholder="和你的宠物聊聊天吧~（回车发送）"></textarea>
   <button id="sendBtn">发送</button>
 </div>
@@ -174,6 +188,12 @@
       m.textContent = meta;
       div.appendChild(m);
     }
+    // AI 消息点击可朗读
+    if (role === 'ai' && meta && meta !== '错误' && meta !== '系统') {
+      div.style.cursor = 'pointer';
+      div.title = '点击朗读';
+      div.addEventListener('click', () => speak(text));
+    }
     messages.appendChild(div);
     messages.scrollTop = messages.scrollHeight;
   }
@@ -189,6 +209,82 @@
   function removeTyping() {
     const t = $('typing');
     if (t) t.remove();
+  }
+
+  // ============ TTS 语音朗读 ============
+  let ttsEnabled = true;   // 自动朗读开关（默认开，可被设置覆盖）
+  let ttsRate = 1.0;
+  let ttsPitch = 1.0;
+
+  function speak(text) {
+    if (!ttsEnabled) return;
+    if (!('speechSynthesis' in window)) { console.warn('TTS 不支持'); return; }
+    try {
+      window.speechSynthesis.cancel();
+      // 去掉 markdown 符号，便于朗读
+      const clean = String(text).replace(/[#*`>_\-\[\]()]/g, '').trim();
+      if (!clean) return;
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = 'zh-CN';
+      u.rate = ttsRate;
+      u.pitch = ttsPitch;
+      // 优先中文音色
+      const voices = window.speechSynthesis.getVoices();
+      const zh = voices.find(v => /zh|cmn|chinese/i.test(v.lang));
+      if (zh) u.voice = zh;
+      window.speechSynthesis.speak(u);
+    } catch (e) { console.warn('TTS 错误', e); }
+  }
+  function stopSpeak() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+
+  // ============ 控制电脑（帮工作）============
+  // 从 AI 回复中解析出「动作指令」，形如 【动作:openUrl|https://...】
+  const ACTION_RE = /【动作[:：]\s*([a-zA-Z]+)\|([^】\n]+)】/g;
+
+  async function executeAction(type, arg) {
+    const t = type.toLowerCase();
+    const a = arg.trim();
+    switch (t) {
+      case 'openurl': return await window.api.pcOpenUrl(a);
+      case 'openpath': return await window.api.pcOpenPath(a);
+      case 'openapp': return await window.api.pcOpenApp(a);
+      case 'clipboardwrite': return await window.api.pcClipboardWrite(a);
+      case 'runcommand': return await window.api.pcRunCommand(a);
+      case 'screenshot': return await window.api.pcScreenshot();
+      default: return { ok: false, error: '未知动作：' + t };
+    }
+  }
+
+  // 处理 AI 回复中的动作指令；敏感动作需用户确认
+  async function handleActions(text, controlEnabled) {
+    ACTION_RE.lastIndex = 0;
+    const actions = [];
+    let m;
+    while ((m = ACTION_RE.exec(text)) !== null) {
+      actions.push({ type: m[1], arg: m[2] });
+    }
+    if (!actions.length) return;
+
+    if (!controlEnabled) {
+      addMessage('ai', '检测到动作指令，但「控制电脑」未开启。请在 ⚙️ 设置中开启。', '系统');
+      return;
+    }
+
+    for (const act of actions) {
+      const desc = `动作：${act.type}  →  ${act.arg}`;
+      // 敏感操作需确认
+      const sensitive = ['runcommand', 'openpath'].includes(act.type.toLowerCase());
+      if (sensitive) {
+        const ok = confirm(`是否执行以下操作？\n\n${desc}\n\n（此操作将影响你的电脑）`);
+        if (!ok) { addMessage('ai', `已取消操作：${act.type}`, '系统'); continue; }
+      }
+      const r = await executeAction(act.type, act.arg);
+      if (r && r.ok) {
+        addMessage('ai', `✅ 已执行：${desc}`, '执行');
+      } else {
+        addMessage('ai', `❌ 执行失败：${(r && r.error) || '未知错误'}`, '执行');
+      }
+    }
   }
 
   async function callAI(userText) {
@@ -211,7 +307,16 @@
     const headers = { 'Content-Type': 'application/json' };
     if (!useLocal) headers['Authorization'] = 'Bearer ' + apiKey;
 
-    const messages = [...conversation, { role: 'user', content: userText }];
+    const controlEnabled = !!cfg.controlPcEnabled;
+    let messages = [...conversation, { role: 'user', content: userText }];
+    // 开启控制电脑时，注入系统提示，引导模型输出动作指令
+    if (controlEnabled) {
+      const sys = {
+        role: 'system',
+        content: '你是一个能协助用户操作电脑的桌面助手。当用户请求打开网页、打开文件/文件夹、打开系统应用、复制内容到剪贴板、执行命令时，请在回复末尾追加一行动作指令，格式：【动作:类型|参数】。类型可选：openUrl(打开网页,参数为完整http链接)、openPath(打开文件或文件夹,参数为绝对路径)、openApp(打开系统应用,参数为应用名如记事本/计算器/画图/资源管理器)、clipboardWrite(写入剪贴板,参数为文本)、runCommand(执行命令,参数为shell命令)、screenshot(截图)。其余情况正常回答即可，不要输出动作指令。'
+      };
+      messages = [sys, ...messages];
+    }
 
     try {
       const resp = await fetch(url, {
@@ -241,9 +346,16 @@
     addTyping();
     const result = await callAI(text);
     removeTyping();
-    addMessage('ai', result.text, result.meta);
+    // 展示回复（去掉动作指令行，避免显示给用户看内部格式）
+    const displayText = result.text.replace(ACTION_RE, '').trim() || result.text;
+    addMessage('ai', displayText, result.meta);
     conversation.push({ role: 'assistant', content: result.text });
     sendBtn.disabled = false;
+    // TTS 朗读
+    speak(displayText);
+    // 执行控制电脑动作
+    const cfg = await window.api.getConfig();
+    await handleActions(result.text, !!cfg.controlPcEnabled);
   }
 
   // 事件
@@ -264,6 +376,16 @@
   $('baseUrlInput').addEventListener('change', (e) => window.api.setConfig('baseUrl', e.target.value.trim()));
   $('localModeCheck').addEventListener('change', (e) => window.api.setConfig('localMode', e.target.checked));
   $('voiceCheck').addEventListener('change', (e) => window.api.setConfig('voiceEnabled', e.target.checked));
+  $('ttsCheck').addEventListener('change', (e) => {
+    ttsEnabled = e.target.checked;
+    if (!ttsEnabled) stopSpeak();
+    window.api.setConfig('ttsEnabled', e.target.checked);
+  });
+  $('ttsRateRange').addEventListener('input', (e) => {
+    ttsRate = parseFloat(e.target.value);
+    $('ttsRateVal').textContent = ttsRate.toFixed(1) + 'x';
+    window.api.setConfig('ttsRate', ttsRate);
+  });
   $('controlCheck').addEventListener('change', (e) => window.api.setConfig('controlPcEnabled', e.target.checked));
 
   // 语音输入（使用 Web Speech API，可用时）
@@ -283,6 +405,9 @@
     rec.start();
   });
 
+  // 停止朗读
+  $('stopSpeakBtn').addEventListener('click', stopSpeak);
+
   // 初始化
   (async () => {
     const cfg = await window.api.getConfig();
@@ -293,8 +418,19 @@
     $('localModeCheck').checked = !!cfg.localMode;
     $('voiceCheck').checked = cfg.voiceEnabled !== false;
     $('controlCheck').checked = !!cfg.controlPcEnabled;
+    // TTS 设置
+    ttsEnabled = cfg.ttsEnabled !== false;
+    $('ttsCheck').checked = ttsEnabled;
+    ttsRate = cfg.ttsRate || 1.0;
+    $('ttsRateRange').value = ttsRate;
+    $('ttsRateVal').textContent = (parseFloat(ttsRate) || 1).toFixed(1) + 'x';
+    // 预加载语音列表（部分环境需异步）
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
 
-    addMessage('ai', '你好！我是你的桌面宠物 AI 助手。\n\n点击左下角 ⚙️ 配置 API Key，即可开始聊天。\n支持豆包、DeepSeek、Gemini、Kimi、ChatGPT 等多种模型。', '欢迎');
+    addMessage('ai', '你好！我是你的桌面宠物 AI 助手。\n\n点击 ⚙️ 配置 API Key 即可开始聊天。\n\n· 支持多模型：豆包、DeepSeek、Gemini、Kimi 等\n· 🎤 语音输入、🔊 TTS 朗读\n· 开启「控制电脑」后，可说“打开百度”“打开记事本”等让宠物帮你操作', '欢迎');
   })();
 </script>
 </body>

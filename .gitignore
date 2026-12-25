@@ -1,5 +1,7 @@
 node_modules/
 release/
+release-v*/
 dist/
 *.log
 .DS_Store
+*.blockmap
