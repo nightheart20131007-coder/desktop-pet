@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>Desktop Pet</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Microsoft YaHei", sans-serif;
+  }
+  #stage {
+    width: 100%; height: 100%;
+    position: relative;
+    -webkit-app-region: drag;
+  }
+  .pet {
+    position: absolute;
+    left: 50%; bottom: 8px;
+    transform: translateX(-50%);
+    width: 160px; height: 160px;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    transition: transform 0.15s ease;
+  }
+  .pet:hover { transform: translateX(-50%) scale(1.05); }
+  .pet.walk { animation: walk 0.6s ease-in-out infinite; }
+  @keyframes walk {
+    0%,100% { transform: translateX(-50%) rotate(-2deg); }
+    50% { transform: translateX(-50%) rotate(2deg); }
+  }
+  .pet.happy { animation: happy 0.5s ease-in-out infinite; }
+  @keyframes happy {
+    0%,100% { transform: translateX(-50%) scale(1); }
+    50% { transform: translateX(-50%) scale(1.12); }
+  }
+
+  /* 猫武士 */
+  .cat .head { position: absolute; top: 10px; left: 30px; width: 100px; height: 90px; background: #f5a623; border-radius: 50%; }
+  .cat .ear-l, .cat .ear-r {
+    position: absolute; width: 0; height: 0; top: 2px;
+    border-left: 22px solid transparent; border-right: 22px solid transparent; border-bottom: 40px solid #f5a623;
+  }
+  .cat .ear-l { left: 30px; transform: rotate(-20deg); }
+  .cat .ear-r { left: 88px; transform: rotate(20deg); }
+  .cat .eye { position: absolute; top: 42px; width: 12px; height: 12px; background: #333; border-radius: 50%; }
+  .cat .eye.l { left: 50px; } .cat .eye.r { left: 88px; }
+  .cat .nose { position: absolute; top: 58px; left: 72px; width: 10px; height: 8px; background: #e88; border-radius: 50%; }
+  .cat .mouth { position: absolute; top: 66px; left: 68px; width: 20px; height: 10px; border-bottom: 3px solid #333; border-radius: 0 0 20px 20px; }
+  .cat .body { position: absolute; top: 90px; left: 50px; width: 70px; height: 60px; background: #f5a623; border-radius: 40% 40% 20px 20px; }
+
+  /* 线刺狗 */
+  .dog .head { position: absolute; top: 12px; left: 26px; width: 100px; height: 84px; background: #8d6e63; border-radius: 48%; }
+  .dog .ear-l, .dog .ear-r {
+    position: absolute; top: 6px; width: 26px; height: 50px; background: #6d4c41; border-radius: 40%;
+  }
+  .dog .ear-l { left: 30px; transform: rotate(15deg); }
+  .dog .ear-r { left: 92px; transform: rotate(-15deg); }
+  .dog .eye { position: absolute; top: 40px; width: 12px; height: 12px; background: #333; border-radius: 50%; }
+  .dog .eye.l { left: 48px; } .dog .eye.r { left: 84px; }
+  .dog .nose { position: absolute; top: 56px; left: 70px; width: 14px; height: 10px; background: #333; border-radius: 50%; }
+  .dog .mouth { position: absolute; top: 66px; left: 66px; width: 24px; height: 12px; border-bottom: 3px solid #333; border-radius: 0 0 20px 20px; }
+  .dog .body { position: absolute; top: 88px; left: 46px; width: 76px; height: 64px; background: #8d6e63; border-radius: 40% 40% 20px 20px; }
+
+  /* 情绪气泡 */
+  #bubble {
+    position: absolute;
+    top: -10px; left: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    border: 1px solid #eee;
+    border-radius: 14px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #333;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    display: none;
+    white-space: nowrap;
+    -webkit-app-region: no-drag;
+  }
+  #bubble::after {
+    content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 6px solid #fff;
+  }
+  /* 食物掉落 */
+  .food {
+    position: absolute; font-size: 26px; pointer-events: none;
+    animation: fall 1.2s ease-in forwards;
+  }
+  @keyframes fall {
+    0% { transform: translateY(-20px); opacity: 1; }
+    100% { transform: translateY(140px); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bubble"></div>
+  <div class="pet" id="pet"></div>
+</div>
+<script>
+  const pet = document.getElementById('pet');
+  const bubble = document.getElementById('bubble');
+  const CHARACTERS = {
+    'cat-warrior': 'cat',
+    'thorn-dog': 'dog'
+  };
+
+  function renderCharacter(name) {
+    pet.className = 'pet ' + CHARACTERS[name] || 'cat';
+    pet.innerHTML = `
+      <div class="ear-l"></div><div class="ear-r"></div>
+      <div class="head">
+        <div class="eye l"></div><div class="eye r"></div>
+        <div class="nose"></div><div class="mouth"></div>
+      </div>
+      <div class="body"></div>
+    `;
+  }
+
+  function say(text, duration = 2500) {
+    bubble.textContent = text;
+    bubble.style.display = 'block';
+    clearTimeout(bubble._t);
+    bubble._t = setTimeout(() => { bubble.style.display = 'none'; }, duration);
+  }
+
+  function doEmotion(type) {
+    pet.classList.remove('walk', 'happy');
+    if (type === 'happy') pet.classList.add('happy');
+    if (type === 'walk') pet.classList.add('walk');
+    setTimeout(() => pet.classList.remove('walk', 'happy'), 1500);
+  }
+
+  function feed() {
+    const foods = ['🍎', '🍖', '🐟', '🥕', '🍰'];
+    const f = document.createElement('div');
+    f.className = 'food';
+    f.textContent = foods[Math.floor(Math.random() * foods.length)];
+    f.style.left = (60 + Math.random() * 60) + 'px';
+    f.style.top = '0px';
+    document.getElementById('stage').appendChild(f);
+    setTimeout(() => f.remove(), 1300);
+    doEmotion('happy');
+    say('谢谢投喂！好吃~');
+  }
+
+  // 初始化
+  (async () => {
+    const cfg = await window.api.getConfig();
+    renderCharacter(cfg.character || 'cat-warrior');
+
+    // 点击宠物：喂食
+    pet.addEventListener('click', () => feed());
+
+    // 双击：打开聊天
+    pet.addEventListener('dblclick', () => window.api.openChat());
+
+    // 右键：切换角色（简单轮换）
+    pet.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const keys = Object.keys(CHARACTERS);
+      const cur = cfg.character || 'cat-warrior';
+      const next = keys[(keys.indexOf(cur) + 1) % keys.length];
+      cfg.character = next;
+      window.api.setConfig('character', next);
+      renderCharacter(next);
+      say(next === 'cat-warrior' ? '我是猫武士喵！' : '我是线刺狗汪！');
+    });
+
+    // 闲时随机走动/情绪
+    setInterval(() => {
+      if (Math.random() < 0.3) {
+        doEmotion(Math.random() < 0.5 ? 'walk' : 'happy');
+      }
+    }, 8000);
+
+    // 欢迎语
+    setTimeout(() => say('你好呀，我是你的桌面宠物~'), 500);
+  })();
+</script>
+</body>
+</html>

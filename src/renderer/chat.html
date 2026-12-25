@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>DesktopPet · 聊天</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #f7f8fa;
+    --card: #ffffff;
+    --primary: #5b8def;
+    --text: #2c3e50;
+    --muted: #8a94a6;
+    --border: #e6e9f0;
+  }
+  body {
+    font-family: "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .titlebar {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    -webkit-app-region: drag;
+  }
+  .titlebar .dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; background: #67c23a; }
+  .titlebar .name { font-size: 14px; font-weight: 600; flex: 1; }
+  .titlebar .btn {
+    -webkit-app-region: no-drag;
+    border: none; background: none; cursor: pointer;
+    font-size: 16px; color: var(--muted); width: 28px; height: 28px; border-radius: 6px;
+  }
+  .titlebar .btn:hover { background: #f0f2f5; }
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg { max-width: 78%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.ai { align-self: flex-start; background: var(--card); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg .meta { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  #inputBar {
+    display: flex; gap: 8px; padding: 12px;
+    background: var(--card); border-top: 1px solid var(--border);
+  }
+  #input { flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; resize: none; height: 44px; }
+  #input:focus { border-color: var(--primary); }
+  #sendBtn { border: none; background: var(--primary); color: #fff; border-radius: 10px; padding: 0 18px; cursor: pointer; font-size: 14px; }
+  #sendBtn:disabled { background: #c0c9d9; cursor: not-allowed; }
+  #micBtn { border: none; background: #f0f2f5; color: var(--text); border-radius: 10px; width: 44px; cursor: pointer; font-size: 18px; }
+  #micBtn.recording { background: #f56c6c; color: #fff; }
+
+  .settings-panel {
+    display: none;
+    padding: 16px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-panel.open { display: block; }
+  .settings-panel .row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .settings-panel label { width: 90px; font-size: 13px; color: var(--muted); flex-shrink: 0; }
+  .settings-panel select, .settings-panel input {
+    flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  .settings-panel input[type="checkbox"] { flex: none; width: 18px; height: 18px; }
+  .settings-panel .hint { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="titlebar">
+  <div class="dot"></div>
+  <div class="name">桌面宠物 · AI 助手</div>
+  <button class="btn" id="settingsBtn" title="设置">⚙️</button>
+  <button class="btn" id="minBtn" title="最小化">—</button>
+  <button class="btn" id="closeBtn" title="关闭">✕</button>
+</div>
+
+<div class="settings-panel" id="settingsPanel">
+  <div class="row">
+    <label>角色</label>
+    <select id="characterSel">
+      <option value="cat-warrior">猫武士</option>
+      <option value="thorn-dog">线刺狗</option>
+    </select>
+  </div>
+  <div class="row">
+    <label>AI 模型</label>
+    <select id="providerSel">
+      <option value="deepseek">DeepSeek</option>
+      <option value="doubao">豆包（火山引擎）</option>
+      <option value="gemini">Gemini</option>
+      <option value="kimi">Kimi（月之暗面）</option>
+      <option value="chatgpt">ChatGPT (OpenAI)</option>
+      <option value="llama">Llama</option>
+      <option value="qwen">千问（通义）</option>
+      <option value="yuanbao">元宝（腾讯）</option>
+      <option value="minimax">MiniMax</option>
+      <option value="custom">自定义</option>
+    </select>
+  </div>
+  <div class="row">
+    <label>API Key</label>
+    <input type="password" id="apiKeyInput" placeholder="输入你的 API Key" />
+  </div>
+  <div class="row">
+    <label>Base URL</label>
+    <input type="text" id="baseUrlInput" placeholder="选自定义时填写，例如 http://localhost:11434/v1" />
+  </div>
+  <div class="row">
+    <label>本地模型</label>
+    <input type="checkbox" id="localModeCheck" />
+    <span class="hint">使用本地模型（LM Studio / Ollama）</span>
+  </div>
+  <div class="row">
+    <label>语音助手</label>
+    <input type="checkbox" id="voiceCheck" />
+    <span class="hint">启用语音对话</span>
+  </div>
+  <div class="row">
+    <label>控制电脑</label>
+    <input type="checkbox" id="controlCheck" />
+    <span class="hint">允许 AI 协助操作电脑（慎用）</span>
+  </div>
+</div>
+
+<div id="messages"></div>
+
+<div id="inputBar">
+  <button id="micBtn" title="语音输入">🎤</button>
+  <textarea id="input" placeholder="和你的宠物聊聊天吧~（回车发送）"></textarea>
+  <button id="sendBtn">发送</button>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const messages = $('messages');
+  const input = $('input');
+  const sendBtn = $('sendBtn');
+
+  // 各厂商默认 baseUrl 与模型
+  const PROVIDERS = {
+    deepseek: { url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    doubao:   { url: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-lite' },
+    gemini:   { url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash' },
+    kimi:     { url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+    chatgpt:  { url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    llama:    { url: 'https://api.llama-api.com', model: 'llama3.1-70b' },
+    qwen:     { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+    yuanbao:  { url: 'https://api.taiji.woa.com/v1', model: 'hunyuan' },
+    minimax:  { url: 'https://api.minimax.chat/v1', model: 'MiniMax-Text-01' },
+    custom:   { url: '', model: '' }
+  };
+
+  let conversation = [];
+
+  function addMessage(role, text, meta) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    div.textContent = text;
+    if (meta) {
+      const m = document.createElement('div');
+      m.className = 'meta';
+      m.textContent = meta;
+      div.appendChild(m);
+    }
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function addTyping() {
+    const div = document.createElement('div');
+    div.className = 'msg ai';
+    div.id = 'typing';
+    div.textContent = '思考中…';
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+  }
+  function removeTyping() {
+    const t = $('typing');
+    if (t) t.remove();
+  }
+
+  async function callAI(userText) {
+    const cfg = await window.api.getConfig();
+    const provider = cfg.aiProvider || 'deepseek';
+    const p = PROVIDERS[provider] || PROVIDERS.custom;
+    const baseUrl = cfg.baseUrl || p.url;
+    const apiKey = cfg.apiKey;
+    const model = p.model || 'gpt-3.5-turbo';
+    const useLocal = cfg.localMode;
+
+    if (!apiKey && !useLocal) {
+      return { text: '请先在设置中填写 API Key，或开启本地模型模式。', meta: '未配置' };
+    }
+
+    const url = useLocal
+      ? (cfg.localUrl || 'http://localhost:11434').replace(/\/$/, '') + '/v1/chat/completions'
+      : baseUrl.replace(/\/$/, '') + '/chat/completions';
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (!useLocal) headers['Authorization'] = 'Bearer ' + apiKey;
+
+    const messages = [...conversation, { role: 'user', content: userText }];
+
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ model, messages })
+      });
+      if (!resp.ok) {
+        const err = await resp.text().catch(() => '');
+        return { text: '请求失败：' + resp.status + ' ' + (err ? err.slice(0, 200) : ''), meta: '错误' };
+      }
+      const data = await resp.json();
+      const text = data.choices?.[0]?.message?.content || '（无回复）';
+      return { text, meta: model };
+    } catch (e) {
+      return { text: '连接错误：' + e.message, meta: '错误' };
+    }
+  }
+
+  async function send() {
+    const text = input.value.trim();
+    if (!text) return;
+    addMessage('user', text);
+    conversation.push({ role: 'user', content: text });
+    input.value = '';
+    sendBtn.disabled = true;
+    addTyping();
+    const result = await callAI(text);
+    removeTyping();
+    addMessage('ai', result.text, result.meta);
+    conversation.push({ role: 'assistant', content: result.text });
+    sendBtn.disabled = false;
+  }
+
+  // 事件
+  sendBtn.addEventListener('click', send);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+
+  // 标题栏按钮
+  $('minBtn').addEventListener('click', () => window.api.minimizeChat());
+  $('closeBtn').addEventListener('click', () => window.api.closeChat());
+  $('settingsBtn').addEventListener('click', () => $('settingsPanel').classList.toggle('open'));
+
+  // 设置项保存
+  $('characterSel').addEventListener('change', (e) => window.api.setConfig('character', e.target.value));
+  $('providerSel').addEventListener('change', (e) => window.api.setConfig('aiProvider', e.target.value));
+  $('apiKeyInput').addEventListener('change', (e) => window.api.setConfig('apiKey', e.target.value.trim()));
+  $('baseUrlInput').addEventListener('change', (e) => window.api.setConfig('baseUrl', e.target.value.trim()));
+  $('localModeCheck').addEventListener('change', (e) => window.api.setConfig('localMode', e.target.checked));
+  $('voiceCheck').addEventListener('change', (e) => window.api.setConfig('voiceEnabled', e.target.checked));
+  $('controlCheck').addEventListener('change', (e) => window.api.setConfig('controlPcEnabled', e.target.checked));
+
+  // 语音输入（使用 Web Speech API，可用时）
+  $('micBtn').addEventListener('click', () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { addMessage('ai', '当前环境不支持语音识别。', '语音'); return; }
+    const rec = new SR();
+    rec.lang = 'zh-CN';
+    rec.interimResults = false;
+    $('micBtn').classList.add('recording');
+    rec.onresult = (e) => {
+      input.value = e.results[0][0].transcript;
+      $('micBtn').classList.remove('recording');
+    };
+    rec.onerror = () => $('micBtn').classList.remove('recording');
+    rec.onend = () => $('micBtn').classList.remove('recording');
+    rec.start();
+  });
+
+  // 初始化
+  (async () => {
+    const cfg = await window.api.getConfig();
+    $('characterSel').value = cfg.character || 'cat-warrior';
+    $('providerSel').value = cfg.aiProvider || 'deepseek';
+    $('apiKeyInput').value = cfg.apiKey || '';
+    $('baseUrlInput').value = cfg.baseUrl || '';
+    $('localModeCheck').checked = !!cfg.localMode;
+    $('voiceCheck').checked = cfg.voiceEnabled !== false;
+    $('controlCheck').checked = !!cfg.controlPcEnabled;
+
+    addMessage('ai', '你好！我是你的桌面宠物 AI 助手。\n\n点击左下角 ⚙️ 配置 API Key，即可开始聊天。\n支持豆包、DeepSeek、Gemini、Kimi、ChatGPT 等多种模型。', '欢迎');
+  })();
+</script>
+</body>
+</html>
