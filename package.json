@@ -1,7 +1,7 @@
 {
   "name": "desktop-pet",
   "productName": "DesktopPet",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "开源免费的桌面宠物 AI 助手：在桌面右下角陪伴你，提供情绪价值，支持多模型 AI 聊天与语音助手",
   "author": "Night",
   "license": "MIT",
