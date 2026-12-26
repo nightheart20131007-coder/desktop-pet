@@ -67,8 +67,15 @@
   }
 
   /* 眼睛、高光等可动画元素 */
-  .eye { transform-origin: center; transform-box: fill-box; }
+  .eye { transform-origin: center; transform-box: fill-box; transition: transform 0.12s ease-out; }
   #pet:hover { transform: translateX(-50%) scale(1.06); }
+
+  /* 抚摸：轻微上下磨蹭 */
+  #pet.petting { animation: petting 0.8s ease-in-out infinite; }
+  @keyframes petting {
+    0%,100% { transform: translateX(-50%) translateY(0) rotate(-2deg); }
+    50% { transform: translateX(-50%) translateY(-6px) rotate(2deg); }
+  }
 
   /* 情绪气泡 */
   #bubble {
@@ -396,15 +403,35 @@
 
   // 情绪/动作
   function doEmotion(type) {
-    pet.classList.remove('walk', 'happy', 'turn', 'blink');
+    pet.classList.remove('walk', 'happy', 'turn', 'blink', 'petting');
     if (type === 'happy') pet.classList.add('happy');
     else if (type === 'walk') pet.classList.add('walk');
     else if (type === 'turn') pet.classList.add('turn');
     else if (type === 'blink') pet.classList.add('blink');
+    else if (type === 'petting') pet.classList.add('petting');
     setTimeout(() => {
-      pet.classList.remove('walk', 'happy', 'turn', 'blink');
+      pet.classList.remove('walk', 'happy', 'turn', 'blink', 'petting');
       pet.classList.add('breathing');
     }, 1600);
+  }
+
+  // 视线跟随：让所有 .eye 瞳孔朝鼠标方向偏移
+  function trackEyes(clientX, clientY) {
+    const r = pet.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height * 0.45; // 眼睛大致在宠物中上部
+    const dx = (clientX - cx) / (r.width / 2);
+    const dy = (clientY - cy) / (r.height / 2);
+    // 限制偏移量，瞳孔小幅移动
+    const ox = Math.max(-3.5, Math.min(3.5, dx * 3.5));
+    const oy = Math.max(-3.5, Math.min(3.5, dy * 3.5));
+    pet.querySelectorAll('.eye').forEach(el => {
+      el.style.transform = 'translate(' + ox + 'px,' + oy + 'px)';
+    });
+  }
+
+  function resetEyes() {
+    pet.querySelectorAll('.eye').forEach(el => { el.style.transform = 'translate(0,0)'; });
   }
 
   function spawnHeart() {
@@ -454,6 +481,24 @@
       window.api.setConfig('character', next);
       renderCharacter(next);
       say(CHARACTERS[next].greet);
+    });
+
+    // 视线跟随：鼠标在宠物附近移动时，瞳孔跟随
+    document.addEventListener('mousemove', (e) => trackEyes(e.clientX, e.clientY));
+    document.addEventListener('mouseleave', resetEyes);
+
+    // 抚摸：鼠标悬停超过 1.2 秒触发开心
+    let hoverTimer = null;
+    pet.addEventListener('mouseenter', () => {
+      hoverTimer = setTimeout(() => {
+        doEmotion('petting');
+        spawnHeart();
+        say('好舒服呀~');
+      }, 1200);
+    });
+    pet.addEventListener('mouseleave', () => {
+      clearTimeout(hoverTimer);
+      resetEyes();
     });
 
     // 闲时随机动作：眨眼、转头、开心
