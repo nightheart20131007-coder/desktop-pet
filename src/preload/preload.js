@@ -4,6 +4,11 @@ contextBridge.exposeInMainWorld('api', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (key, value) => ipcRenderer.invoke('config:set', key, value),
   openChat: () => ipcRenderer.invoke('window:openChat'),
+  openCharacterPicker: () => ipcRenderer.invoke('window:openCharacterPicker'),
+  closeCharacterPicker: () => ipcRenderer.invoke('window:closeCharacterPicker'),
+  onCharacterChanged: (callback) => {
+    ipcRenderer.on('character:changed', (e, key) => callback(key));
+  },
   minimizeChat: () => ipcRenderer.invoke('window:minimizeChat'),
   closeChat: () => ipcRenderer.invoke('window:closeChat'),
   dragWindow: (dx, dy) => ipcRenderer.invoke('window:drag', dx, dy),

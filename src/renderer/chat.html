@@ -78,6 +78,12 @@
   .settings-panel input[type="checkbox"] { flex: none; width: 18px; height: 18px; }
   .settings-panel input[type="range"] { flex: 1; accent-color: var(--primary); }
   .settings-panel .hint { font-size: 12px; color: var(--muted); }
+  .picker-btn {
+    flex-shrink: 0; border: 1px solid var(--border); background: #f7f9ff;
+    color: var(--primary); border-radius: 8px; padding: 8px 10px;
+    font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  .picker-btn:hover { background: #eef3ff; border-color: var(--primary); }
 </style>
 </head>
 <body>
@@ -104,6 +110,7 @@
       <option value="dragon">小龙</option>
       <option value="dino">小恐龙</option>
     </select>
+    <button class="picker-btn" id="pickerBtn" title="打开角色选择窗口">🖼 角色库</button>
   </div>
   <div class="row">
     <label>AI 模型</label>
@@ -376,6 +383,7 @@
   $('minBtn').addEventListener('click', () => window.api.minimizeChat());
   $('closeBtn').addEventListener('click', () => window.api.closeChat());
   $('settingsBtn').addEventListener('click', () => $('settingsPanel').classList.toggle('open'));
+  $('pickerBtn').addEventListener('click', () => window.api.openCharacterPicker());
 
   // 设置项保存
   $('characterSel').addEventListener('change', (e) => window.api.setConfig('character', e.target.value));

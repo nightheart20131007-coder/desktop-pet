@@ -5,6 +5,7 @@ const { exec, spawn } = require('child_process');
 
 let petWindow = null;
 let chatWindow = null;
+let charWindow = null;
 let tray = null;
 
 // 持久化配置存储
@@ -73,12 +74,36 @@ function createChatWindow() {
   chatWindow.on('closed', () => { chatWindow = null; });
 }
 
+// 创建角色选择窗口
+function createCharacterWindow() {
+  if (charWindow) {
+    charWindow.focus();
+    return;
+  }
+  charWindow = new BrowserWindow({
+    width: 560,
+    height: 440,
+    frame: false,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  charWindow.loadFile(path.join(__dirname, '..', 'renderer', 'characters.html'));
+  charWindow.on('closed', () => { charWindow = null; });
+}
+
 function createTray() {
   // 使用内置图标，避免外部资源依赖
   const icon = require('electron').nativeImage.createEmpty();
   tray = new Tray(icon);
   const menu = Menu.buildFromTemplate([
     { label: '显示聊天窗口', click: () => createChatWindow() },
+    { label: '选择角色…', click: () => createCharacterWindow() },
     { label: '显示 / 隐藏宠物', click: () => { if (petWindow) petWindow.isVisible() ? petWindow.hide() : petWindow.show(); } },
     { type: 'separator' },
     { label: '退出', click: () => app.quit() }
@@ -94,9 +119,16 @@ ipcMain.handle('config:set', (e, key, value) => {
   const cfg = loadConfig();
   cfg[key] = value;
   saveConfig(cfg);
+  // 角色变更时通知宠物窗口与角色选择窗口实时更新
+  if (key === 'character') {
+    if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('character:changed', value);
+    if (charWindow && !charWindow.isDestroyed()) charWindow.webContents.send('character:changed', value);
+  }
   return cfg;
 });
 ipcMain.handle('window:openChat', () => createChatWindow());
+ipcMain.handle('window:openCharacterPicker', () => createCharacterWindow());
+ipcMain.handle('window:closeCharacterPicker', () => { if (charWindow) charWindow.close(); });
 ipcMain.handle('window:minimizeChat', () => { if (chatWindow) chatWindow.hide(); });
 ipcMain.handle('window:closeChat', () => { if (chatWindow) chatWindow.close(); });
 ipcMain.handle('window:drag', (e, dx, dy) => {
