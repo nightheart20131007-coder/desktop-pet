@@ -109,12 +109,16 @@
     // 渲染角色卡片
     for (const key of CHAR_KEYS) {
       const ch = CHARACTERS[key];
+      const p3 = window.PET_3D_PARAMS[key];
+      const visual = (p3 && p3.image)
+        ? `<img src="${p3.image}" style="width:84px;height:84px;object-fit:contain" draggable="false">`
+        : `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">${ch.svg}</svg>`;
       const card = document.createElement('div');
       card.className = 'char-card' + (key === current ? ' selected' : '');
       card.dataset.key = key;
       card.innerHTML = `
         <span class="badge">当前</span>
-        <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">${ch.svg}</svg>
+        ${visual}
         <div class="cname">${ch.name}</div>
       `;
       card.addEventListener('click', async () => {

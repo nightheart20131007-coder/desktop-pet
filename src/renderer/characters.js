@@ -310,7 +310,7 @@ window.PET_CHAR_KEYS = CHAR_KEYS;
 // pattern: none stripes虎斑 panda熊猫 penguin企鹅 spikes背刺
 window.PET_3D_PARAMS = {
   'cat-warrior': { color: 0xf5a623, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'none',   nose: 0xe88a8a },
-  'firestar':    { color: 0xf0801b, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'stripes', nose: 0xe88a8a, eye: 0x3f9142 },
+  'firestar':    { color: 0xf0801b, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'stripes', nose: 0xe88a8a, eye: 0x3f9142, image: '../../assets/firestar.png' },
   'thorn-dog':   { color: 0x8d6e63, belly: 0xd7ccc8, innerEar: 0xa1887f, ear: 'floppy',  tail: 'curve', pattern: 'none',   nose: 0x3b2f2f },
   'orange-cat':  { color: 0xf59a23, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'none',   nose: 0xe88a8a },
   'shiba':       { color: 0xd99a4e, belly: 0xf7f3ee, innerEar: 0xc8893e, ear: 'pointed', tail: 'curl',  pattern: 'none',   nose: 0x3a2f26 },
