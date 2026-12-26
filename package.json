@@ -1,7 +1,7 @@
 {
   "name": "desktop-pet",
   "productName": "DesktopPet",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "开源免费的桌面宠物 AI 助手：在桌面右下角陪伴你，提供情绪价值，支持多模型 AI 聊天与语音助手",
   "author": "Night",
   "license": "MIT",
@@ -12,7 +12,9 @@
     "pack": "electron-builder --dir",
     "dist": "electron-builder --win"
   },
-  "dependencies": {},
+  "dependencies": {
+    "three": "^0.160.1"
+  },
   "devDependencies": {
     "electron": "^31.0.0",
     "electron-builder": "^24.13.3"
@@ -26,17 +28,22 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "node_modules/three/**/*",
       "package.json"
     ],
     "win": {
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "assets/icon.ico",

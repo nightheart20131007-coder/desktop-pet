@@ -15,74 +15,17 @@
     width: 100%; height: 100%;
     position: relative;
     -webkit-app-region: drag;
-    perspective: 600px;
   }
-  #pet {
+  #pet3d {
     position: absolute;
-    left: 50%; bottom: 6px;
-    width: 200px; height: 200px;
+    left: 50%; bottom: 0;
+    width: 220px; height: 220px;
     transform: translateX(-50%);
-    transform-style: preserve-3d;
-    cursor: pointer;
+    cursor: grab;
     -webkit-app-region: no-drag;
-    transition: transform 0.15s ease;
   }
-  #pet svg { width: 100%; height: 100%; display: block; overflow: visible; }
-
-  /* 呼吸：整体缩放 + 轻微 3D 旋转 */
-  #pet.breathing { animation: breathe 3s ease-in-out infinite; }
-  @keyframes breathe {
-    0%,100% { transform: translateX(-50%) translateZ(0) scale(1); }
-    50% { transform: translateX(-50%) translateZ(6px) scale(1.04); }
-  }
-
-  /* 眨眼：眼睛缩放（作用于 .eye 元素） */
-  #pet.blink .eye { animation: blink 0.18s ease-in-out; }
-  @keyframes blink {
-    0% { transform: scaleY(1); }
-    50% { transform: scaleY(0.05); }
-    100% { transform: scaleY(1); }
-  }
-
-  /* 开心：弹跳 */
-  #pet.happy { animation: happy 0.5s ease-in-out infinite; }
-  @keyframes happy {
-    0%,100% { transform: translateX(-50%) translateY(0) scale(1); }
-    50% { transform: translateX(-50%) translateY(-18px) scale(1.1); }
-  }
-
-  /* 走路：左右摇摆 + 轻微前后旋转 */
-  #pet.walk { animation: walk 0.6s ease-in-out infinite; }
-  @keyframes walk {
-    0%,100% { transform: translateX(-50%) rotate(-3deg) translateZ(0); }
-    50% { transform: translateX(-50%) rotate(3deg) translateZ(4px); }
-  }
-
-  /* 转头：整个宠物 Y 轴旋转 */
-  #pet.turn { animation: turn 2.5s ease-in-out infinite; }
-  @keyframes turn {
-    0%,100% { transform: translateX(-50%) rotateY(0deg); }
-    25% { transform: translateX(-50%) rotateY(-14deg); }
-    75% { transform: translateX(-50%) rotateY(14deg); }
-  }
-
-  /* 眼睛、高光等可动画元素 */
-  .eye { transform-origin: center; transform-box: fill-box; transition: transform 0.12s ease-out; }
-  #pet:hover { transform: translateX(-50%) scale(1.06); }
-
-  /* 尾巴摆动（含 .tail 的角色，如火星） */
-  .tail { transform-box: fill-box; transform-origin: 8% 92%; animation: tailsway 2.8s ease-in-out infinite; }
-  @keyframes tailsway {
-    0%,100% { transform: rotate(0deg); }
-    50% { transform: rotate(7deg); }
-  }
-
-  /* 抚摸：轻微上下磨蹭 */
-  #pet.petting { animation: petting 0.8s ease-in-out infinite; }
-  @keyframes petting {
-    0%,100% { transform: translateX(-50%) translateY(0) rotate(-2deg); }
-    50% { transform: translateX(-50%) translateY(-6px) rotate(2deg); }
-  }
+  #pet3d:active { cursor: grabbing; }
+  #pet3d canvas { width: 100% !important; height: 100% !important; display: block; }
 
   /* 情绪气泡 */
   #bubble {
@@ -124,64 +67,370 @@
     30% { opacity: 1; }
     100% { transform: translateY(-80px) scale(1.3); opacity: 0; }
   }
+  /* 提示角标 */
+  #hint3d {
+    position: absolute; right: 4px; bottom: 2px;
+    font-size: 10px; color: rgba(120,130,150,0.55);
+    pointer-events: none; z-index: 6;
+  }
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="bubble"></div>
-  <div id="pet"></div>
+  <div id="pet3d"></div>
+  <div id="hint3d">拖拽可旋转</div>
 </div>
 <script src="characters.js"></script>
+<script src="../../node_modules/three/build/three.min.js"></script>
 <script>
-  const pet = document.getElementById('pet');
+  const container = document.getElementById('pet3d');
   const bubble = document.getElementById('bubble');
+  // CHARACTERS / CHAR_KEYS 已由 characters.js 顶层定义
+  const PARAMS = window.PET_3D_PARAMS;
 
-  // 角色定义来自 characters.js（CHARACTERS / CHAR_KEYS）
+  // ================= Three.js 场景 =================
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
+  camera.position.set(0, 1.55, 4.7);
+  camera.lookAt(0, 1.05, 0);
 
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setSize(220, 220);
+  container.appendChild(renderer.domElement);
 
-  function renderCharacter(name) {
-    const ch = CHARACTERS[name] || CHARACTERS['cat-warrior'];
-    pet.innerHTML = '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' + ch.svg + '</svg>';
+  // 灯光
+  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+  const sun = new THREE.DirectionalLight(0xfff2df, 1.15);
+  sun.position.set(2.5, 4, 3.5);
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.35);
+  fill.position.set(-3, 2, 1);
+  scene.add(fill);
+
+  // ================= 3D 角色构建器 =================
+  let pet3d = null;
+  let disposeList = [];
+
+  function disposePet() {
+    disposeList.forEach(x => { if (x && x.dispose) x.dispose(); });
+    disposeList = [];
+    if (pet3d && pet3d.root) scene.remove(pet3d.root);
+    pet3d = null;
   }
 
+  function buildPet3D(p) {
+    disposePet();
+    const root = new THREE.Group();
+    const M = (c, opts) => {
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, metalness: 0 }, opts || {}));
+      disposeList.push(m); return m;
+    };
+    const S = (r, sx, sy, sz) => {
+      const g = new THREE.SphereGeometry(r, 24, 20);
+      g.scale(sx || 1, sy || 1, sz || 1);
+      disposeList.push(g); return g;
+    };
+
+    // ---- 身体 ----
+    const body = new THREE.Mesh(S(0.72, 1, 0.95, 0.86), M(p.color));
+    body.position.y = 0.6;
+    root.add(body);
+
+    // ---- 肚皮 ----
+    if (p.belly) {
+      const belly = new THREE.Mesh(S(0.5, 1, 1.12, 0.52), M(p.belly));
+      belly.position.set(0, 0.55, 0.32);
+      root.add(belly);
+    }
+
+    // ---- 四肢 ----
+    const legColor = p.pattern === 'panda' ? 0x2b2b30 : p.color;
+    const legMat = M(legColor);
+    const legGeo = new THREE.CapsuleGeometry(0.13, 0.28, 4, 10);
+    disposeList.push(legGeo);
+    [[-0.33, 0.3], [0.33, 0.3], [-0.33, -0.28], [0.33, -0.28]].forEach(([x, z]) => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(x, 0.12, z);
+      root.add(leg);
+    });
+    // 企鹅：橙色脚蹼
+    if (p.pattern === 'penguin') {
+      const footMat = M(0xf5a623);
+      [[-0.3], [0.3]].forEach(([x]) => {
+        const foot = new THREE.Mesh(S(0.14, 1, 0.4, 1.5), footMat);
+        foot.position.set(x, 0.02, 0.42);
+        root.add(foot);
+      });
+    }
+
+    // ---- 头部（可转动）----
+    const head = new THREE.Group();
+    head.position.y = 1.72;
+    root.add(head);
+    const headMesh = new THREE.Mesh(S(0.8, 1.08, 1, 1), M(p.color));
+    head.add(headMesh);
+
+    // ---- 耳朵 ----
+    const earColor = p.pattern === 'panda' ? 0x2b2b30 : p.color;
+    const earMat = M(earColor);
+    const innerMat = M(p.innerEar);
+    const addEar = (side) => {
+      const s = side < 0 ? -1 : 1;
+      if (p.ear === 'pointed') {
+        const e = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 12), earMat);
+        e.position.set(0.5 * s, 0.62, -0.05); e.rotation.z = -0.22 * s;
+        head.add(e);
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 10), innerMat);
+        inner.position.set(0.5 * s, 0.6, 0.06); inner.rotation.z = -0.22 * s;
+        head.add(inner);
+      } else if (p.ear === 'floppy') {
+        const e = new THREE.Mesh(S(0.17, 0.7, 1.7, 0.55), earMat);
+        e.position.set(0.62 * s, 0.16, 0.02); e.rotation.z = 0.55 * s;
+        head.add(e);
+      } else if (p.ear === 'long') {
+        const e = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 4, 10), earMat);
+        e.position.set(0.3 * s, 0.85, 0); e.rotation.z = -0.14 * s;
+        head.add(e);
+        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.38, 4, 10), innerMat);
+        inner.position.set(0.3 * s, 0.85, 0.09); inner.rotation.z = -0.14 * s;
+        head.add(inner);
+      } else if (p.ear === 'round') {
+        const e = new THREE.Mesh(S(0.2), earMat);
+        e.position.set(0.52 * s, 0.58, 0);
+        head.add(e);
+      } else if (p.ear === 'horns') {
+        const h = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 10), M(0xe8b84a));
+        h.position.set(0.42 * s, 0.62, 0); h.rotation.z = -0.3 * s;
+        head.add(h);
+      }
+    };
+    if (p.ear !== 'none') { addEar(-1); addEar(1); }
+
+    // ---- 眼睛（组：视线跟随 + 眨眼）----
+    if (p.pattern === 'panda') {
+      const patchMat = M(0x2b2b30);
+      [[-1], [1]].forEach(([s]) => {
+        const patch = new THREE.Mesh(S(0.24, 1, 1.3, 0.45), patchMat);
+        patch.position.set(0.33 * s, 0.12, 0.55);
+        head.add(patch);
+      });
+    }
+    const mkEye = (side) => {
+      const g = new THREE.Group();
+      const s = side < 0 ? -1 : 1;
+      if (p.eye) {
+        // 彩色虹膜（如火星的绿眼）
+        const iris = new THREE.Mesh(S(0.15, 1, 1.15, 0.6), M(p.eye, { roughness: 0.4 }));
+        g.add(iris);
+        const pupil = new THREE.Mesh(S(0.085, 1, 1.15, 0.6), M(0x1c3a1e, { roughness: 0.3 }));
+        pupil.position.z = 0.035;
+        g.add(pupil);
+      } else {
+        const ball = new THREE.Mesh(S(0.14, 1, 1.15, 0.6), M(0x2a2a30, { roughness: 0.3 }));
+        g.add(ball);
+      }
+      const hl = new THREE.Mesh(S(0.045), M(0xffffff, { roughness: 0.2 }));
+      hl.position.set(0.04 * s, 0.05, 0.1);
+      g.add(hl);
+      g.position.set(0.33 * s, 0.12, 0.62);
+      head.add(g);
+      return g;
+    };
+    const eyeL = mkEye(-1);
+    const eyeR = mkEye(1);
+
+    // ---- 鼻子 / 嘴 ----
+    const noseMat = M(p.nose);
+    if (p.pattern === 'penguin') {
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 12), noseMat);
+      beak.rotation.x = Math.PI / 2.1;
+      beak.position.set(0, 0.02, 0.82);
+      head.add(beak);
+    } else {
+      const nose = new THREE.Mesh(S(0.075, 1, 0.8, 0.8), noseMat);
+      nose.position.set(0, -0.02, 0.8);
+      head.add(nose);
+      const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 8, 16, Math.PI), M(0x7a5c3e, { roughness: 0.6 }));
+      mouth.rotation.set(0.3, 0, 0);
+      mouth.position.set(0, -0.16, 0.72);
+      head.add(mouth);
+    }
+    // 腮红
+    const blushMat = M(0xffb3ad, { transparent: true, opacity: 0.5 });
+    [[-1], [1]].forEach(([s]) => {
+      const bl = new THREE.Mesh(S(0.075, 1, 0.6, 0.5), blushMat);
+      bl.position.set(0.56 * s, -0.06, 0.52);
+      head.add(bl);
+    });
+
+    // ---- 尾巴（组：可 3D 摆动）----
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0.28, 0.52, -0.42);
+    root.add(tailGroup);
+    const addTail = () => {
+      const tm = M(p.color);
+      if (p.tail === 'curve') {
+        const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.4, 0.15, -0.1), new THREE.Vector3(0.6, 0.45, -0.05), new THREE.Vector3(0.55, 0.75, 0.05)];
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.09, 10), tm);
+        tailGroup.add(tube);
+      } else if (p.tail === 'curl') {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.085, 10, 24, Math.PI * 1.35), tm);
+        t.rotation.set(0.4, 0.5, 0);
+        tailGroup.add(t);
+      } else if (p.tail === 'fluffy') {
+        const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.35, 0.15, -0.12), new THREE.Vector3(0.6, 0.4, -0.1)];
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.15, 10), tm);
+        tailGroup.add(tube);
+        const tip = new THREE.Mesh(S(0.14), M(0xffffff));
+        tip.position.set(0.62, 0.44, -0.1);
+        tailGroup.add(tip);
+      } else if (p.tail === 'stub') {
+        const t = new THREE.Mesh(S(0.13, 1, 0.8, 0.8), tm);
+        tailGroup.add(t);
+      } else if (p.tail === 'pom') {
+        const t = new THREE.Mesh(S(0.11), M(0xffffff));
+        tailGroup.add(t);
+      } else if (p.tail === 'spike') {
+        const sm = p.pattern === 'spikes' ? tm : M(0xe8b84a);
+        for (let i = 0; i < 3; i++) {
+          const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 8), sm);
+          c.position.set(0.06 + i * 0.16, 0.06 + i * 0.14, 0.04 * (i - 1));
+          c.rotation.z = -0.6;
+          tailGroup.add(c);
+        }
+      }
+    };
+    if (p.tail !== 'none') addTail();
+
+    // ---- 花纹 ----
+    if (p.pattern === 'stripes') {
+      // 火星虎斑：额头 M 纹 + 身体弧纹
+      const sm = M(0xd96a08);
+      const stripeGeo = new THREE.CapsuleGeometry(0.038, 0.16, 4, 8);
+      disposeList.push(stripeGeo);
+      [[-0.16, 0.62], [0, 0.66], [0.16, 0.62]].forEach(([x, z]) => {
+        const st = new THREE.Mesh(stripeGeo, sm);
+        st.position.set(x, 0.5, z);
+        st.rotation.z = (x / 0.16) * 0.3;
+        head.add(st);
+      });
+      const bs1 = new THREE.Mesh(stripeGeo, sm);
+      bs1.position.set(0.55, 0.85, 0.15);
+      bs1.rotation.set(0.3, 0, 1.3);
+      root.add(bs1);
+      const bs2 = new THREE.Mesh(stripeGeo, sm);
+      bs2.position.set(-0.55, 0.85, 0.15);
+      bs2.rotation.set(0.3, 0, 1.3);
+      root.add(bs2);
+    }
+    if (p.pattern === 'spikes') {
+      // 恐龙背刺
+      const sm = M(0x4a8a5e);
+      for (let i = 0; i < 4; i++) {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 8), sm);
+        c.position.set(0, 1.05 + i * 0.02, -0.42 - i * 0.12);
+        root.add(c);
+      }
+    }
+
+    // ---- 地面阴影 ----
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.82, 24), M(0x000000, { transparent: true, opacity: 0.12 }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.005;
+    root.add(shadow);
+
+    scene.add(root);
+    return { root, head, tailGroup, eyeL, eyeR };
+  }
+
+  // ================= 动画状态机 =================
+  let state = 'idle';
+  let stateUntil = 0;
+  let blinkT = -1;
+  let mouseX = 0, mouseY = 0;
+  let dragRotY = 0;
+  let dragging = false, lastX = 0, moved = 0;
+
+  function setState(s, dur) {
+    state = s;
+    stateUntil = performance.now() / 1000 + (dur || 1.6);
+  }
+
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    const now = performance.now() / 1000;
+    if (!pet3d) { renderer.render(scene, camera); return; }
+    const { root, head, tailGroup, eyeL, eyeR } = pet3d;
+
+    // 呼吸
+    const br = 1 + Math.sin(t * 2.2) * 0.02;
+    root.scale.set(1, br, 1);
+
+    // 尾巴 3D 摆动
+    tailGroup.rotation.y = Math.sin(t * 2.6) * 0.4;
+    tailGroup.rotation.z = Math.sin(t * 2.6 + 1) * 0.15;
+
+    // 眨眼
+    if (blinkT < 0 && Math.random() < 0.008) blinkT = t;
+    const blinking = blinkT >= 0 && (t - blinkT) < 0.14;
+    const eyeScaleY = blinking ? 0.08 : 1;
+    eyeL.scale.y = eyeScaleY;
+    eyeR.scale.y = eyeScaleY;
+    if (blinkT >= 0 && (t - blinkT) >= 0.14) blinkT = -1;
+
+    // 视线跟随（眼组微移）
+    const ex = Math.max(-0.06, Math.min(0.06, mouseX * 0.06));
+    const ey = Math.max(-0.05, Math.min(0.05, mouseY * 0.05));
+    eyeL.position.x = -0.33 + ex;
+    eyeR.position.x = 0.33 + ex;
+    eyeL.position.y = 0.12 + ey;
+    eyeR.position.y = 0.12 + ey;
+
+    // 状态动画
+    if (state === 'happy') {
+      root.position.y = Math.abs(Math.sin(t * 9)) * 0.32;
+      head.rotation.z = Math.sin(t * 9) * 0.12;
+    } else if (state === 'walk') {
+      root.rotation.z = Math.sin(t * 11) * 0.06;
+      root.position.y = Math.abs(Math.sin(t * 11)) * 0.05;
+    } else if (state === 'petting') {
+      head.rotation.x = Math.sin(t * 7) * 0.12;
+      root.rotation.z = Math.sin(t * 5) * 0.04;
+    } else {
+      head.rotation.y = Math.sin(t * 0.5) * 0.3;
+      head.rotation.z *= 0.9;
+      head.rotation.x *= 0.9;
+      root.position.y *= 0.9;
+      root.rotation.z *= 0.9;
+    }
+    if (now > stateUntil && state !== 'idle') {
+      state = 'idle';
+      root.position.y = 0;
+      head.rotation.set(0, 0, 0);
+      root.rotation.z = 0;
+    }
+
+    // 拖拽旋转（松手后缓慢回正）
+    root.rotation.y = dragRotY;
+    if (!dragging && state === 'idle') {
+      dragRotY += (0 - dragRotY) * 0.02;
+    }
+
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  // ================= 交互 =================
   function say(text, duration = 2500) {
     bubble.textContent = text;
     bubble.style.display = 'block';
     clearTimeout(bubble._t);
     bubble._t = setTimeout(() => { bubble.style.display = 'none'; }, duration);
-  }
-
-  // 情绪/动作
-  function doEmotion(type) {
-    pet.classList.remove('walk', 'happy', 'turn', 'blink', 'petting');
-    if (type === 'happy') pet.classList.add('happy');
-    else if (type === 'walk') pet.classList.add('walk');
-    else if (type === 'turn') pet.classList.add('turn');
-    else if (type === 'blink') pet.classList.add('blink');
-    else if (type === 'petting') pet.classList.add('petting');
-    setTimeout(() => {
-      pet.classList.remove('walk', 'happy', 'turn', 'blink', 'petting');
-      pet.classList.add('breathing');
-    }, 1600);
-  }
-
-  // 视线跟随：让所有 .eye 瞳孔朝鼠标方向偏移
-  function trackEyes(clientX, clientY) {
-    const r = pet.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height * 0.45; // 眼睛大致在宠物中上部
-    const dx = (clientX - cx) / (r.width / 2);
-    const dy = (clientY - cy) / (r.height / 2);
-    // 限制偏移量，瞳孔小幅移动
-    const ox = Math.max(-3.5, Math.min(3.5, dx * 3.5));
-    const oy = Math.max(-3.5, Math.min(3.5, dy * 3.5));
-    pet.querySelectorAll('.eye').forEach(el => {
-      el.style.transform = 'translate(' + ox + 'px,' + oy + 'px)';
-    });
-  }
-
-  function resetEyes() {
-    pet.querySelectorAll('.eye').forEach(el => { el.style.transform = 'translate(0,0)'; });
   }
 
   function spawnHeart() {
@@ -203,26 +452,47 @@
     f.style.top = '0px';
     document.getElementById('stage').appendChild(f);
     setTimeout(() => f.remove(), 1300);
-    doEmotion('happy');
+    setState('happy');
     spawnHeart();
     say('谢谢投喂！好吃~');
+  }
+
+  function renderCharacter(name) {
+    const p = PARAMS[name] || PARAMS['cat-warrior'];
+    pet3d = buildPet3D(p);
+    dragRotY = 0;
   }
 
   // 初始化
   (async () => {
     const cfg = await window.api.getConfig();
     renderCharacter(cfg.character || 'cat-warrior');
-    // 常驻呼吸动画
-    pet.classList.add('breathing');
 
-    // 点击：喂食
-    pet.addEventListener('click', () => feed());
+    // 拖拽旋转 + 点击喂食（位移 < 5px 视为点击）
+    container.addEventListener('pointerdown', (e) => {
+      dragging = true; moved = 0; lastX = e.clientX;
+    });
+    window.addEventListener('pointermove', (e) => {
+      const r = container.getBoundingClientRect();
+      mouseX = ((e.clientX - r.left) / r.width) * 2 - 1;
+      mouseY = ((e.clientY - r.top) / r.height) * 2 - 1;
+      if (dragging) {
+        const dx = e.clientX - lastX;
+        moved += Math.abs(dx);
+        dragRotY += dx * 0.012;
+        lastX = e.clientX;
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      if (dragging && moved < 5) feed();
+      dragging = false;
+    });
 
     // 双击：打开聊天
-    pet.addEventListener('dblclick', () => window.api.openChat());
+    container.addEventListener('dblclick', () => window.api.openChat());
 
-    // 右键：切换到下一个角色
-    pet.addEventListener('contextmenu', (e) => {
+    // 右键：切换角色
+    container.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       const cur = cfg.character || 'cat-warrior';
       const idx = CHAR_KEYS.indexOf(cur);
@@ -233,41 +503,26 @@
       say(CHARACTERS[next].greet);
     });
 
-    // 角色选择窗口切换角色后，宠物实时变身
+    // 角色选择窗口切换后实时重建
     window.api.onCharacterChanged((key) => {
       cfg.character = key;
       renderCharacter(key);
       if (CHARACTERS[key]) say(CHARACTERS[key].greet);
     });
 
-    // 视线跟随：鼠标在宠物附近移动时，瞳孔跟随
-    document.addEventListener('mousemove', (e) => trackEyes(e.clientX, e.clientY));
-    document.addEventListener('mouseleave', resetEyes);
+    // 鼠标移入：视线看向中心
+    container.addEventListener('mouseenter', () => { mouseX = 0; mouseY = 0; });
 
-    // 抚摸：鼠标悬停超过 1.2 秒触发开心
-    let hoverTimer = null;
-    pet.addEventListener('mouseenter', () => {
-      hoverTimer = setTimeout(() => {
-        doEmotion('petting');
-        spawnHeart();
-        say('好舒服呀~');
-      }, 1200);
-    });
-    pet.addEventListener('mouseleave', () => {
-      clearTimeout(hoverTimer);
-      resetEyes();
-    });
-
-    // 闲时随机动作：眨眼、转头、开心
+    // 闲时随机动作
     setInterval(() => {
+      if (state !== 'idle') return;
       const r = Math.random();
-      if (r < 0.35) doEmotion('blink');
-      else if (r < 0.55) doEmotion('turn');
-      else if (r < 0.75) doEmotion('happy');
+      if (r < 0.4) setState('happy', 1.4);
+      else if (r < 0.6) setState('walk', 1.4);
     }, 7000);
 
     // 欢迎语
-    setTimeout(() => say('你好呀，我是你的桌面宠物~'), 500);
+    setTimeout(() => say('你好呀，我是你的 3D 桌面宠物~'), 500);
   })();
 </script>
 </body>

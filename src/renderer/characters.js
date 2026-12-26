@@ -303,3 +303,21 @@
 
 window.PET_CHARACTERS = CHARACTERS;
 window.PET_CHAR_KEYS = CHAR_KEYS;
+
+// 3D 模型参数（pet.html 用 Three.js 程序化建模时读取）
+// ear: pointed尖耳 floppy垂耳 long长耳 round圆耳 horns龙角 none无
+// tail: curve卷尾 curl卷圈尾 fluffy蓬尾 stub短尾 pom圆球尾 spike刺尾 none无
+// pattern: none stripes虎斑 panda熊猫 penguin企鹅 spikes背刺
+window.PET_3D_PARAMS = {
+  'cat-warrior': { color: 0xf5a623, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'none',   nose: 0xe88a8a },
+  'firestar':    { color: 0xf0801b, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'stripes', nose: 0xe88a8a, eye: 0x3f9142 },
+  'thorn-dog':   { color: 0x8d6e63, belly: 0xd7ccc8, innerEar: 0xa1887f, ear: 'floppy',  tail: 'curve', pattern: 'none',   nose: 0x3b2f2f },
+  'orange-cat':  { color: 0xf59a23, belly: 0xffe9c9, innerEar: 0xff9eb0, ear: 'pointed', tail: 'curve', pattern: 'none',   nose: 0xe88a8a },
+  'shiba':       { color: 0xd99a4e, belly: 0xf7f3ee, innerEar: 0xc8893e, ear: 'pointed', tail: 'curl',  pattern: 'none',   nose: 0x3a2f26 },
+  'panda':       { color: 0xf5f5f7, belly: 0xffffff, innerEar: 0x2b2b30, ear: 'round',   tail: 'stub',  pattern: 'panda',  nose: 0x2b2b30 },
+  'penguin':     { color: 0x2b3a55, belly: 0xffffff, innerEar: 0x26334d, ear: 'none',    tail: 'stub',  pattern: 'penguin',nose: 0xf5a623 },
+  'fox':         { color: 0xef6c2a, belly: 0xfff3e9, innerEar: 0x2b2b30, ear: 'pointed', tail: 'fluffy',pattern: 'none',   nose: 0x3a2a1a },
+  'rabbit':      { color: 0xf7f3fb, belly: 0xffffff, innerEar: 0xffc9d2, ear: 'long',    tail: 'pom',   pattern: 'none',   nose: 0xff9eb0 },
+  'dragon':      { color: 0x7acba2, belly: 0xeaf7ee, innerEar: 0xe8b84a, ear: 'horns',   tail: 'spike', pattern: 'none',   nose: 0x7acba2 },
+  'dino':        { color: 0x5cb876, belly: 0xeaf7ee, innerEar: 0x4a8a5e, ear: 'none',    tail: 'spike', pattern: 'spikes', nose: 0x4a8a5e }
+};
