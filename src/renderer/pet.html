@@ -67,7 +67,6 @@
     30% { opacity: 1; }
     100% { transform: translateY(-80px) scale(1.3); opacity: 0; }
   }
-  /* 提示角标 */
   #hint3d {
     position: absolute; right: 4px; bottom: 2px;
     font-size: 10px; color: rgba(120,130,150,0.55);
@@ -89,28 +88,49 @@
   // CHARACTERS / CHAR_KEYS 已由 characters.js 顶层定义
   const PARAMS = window.PET_3D_PARAMS;
 
-  // ================= Three.js 场景 =================
+  // ================= Three.js 场景（真实感渲染）=================
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
-  camera.position.set(0, 1.55, 4.7);
-  camera.lookAt(0, 1.05, 0);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
+  camera.position.set(0, 1.05, 3.9);
+  camera.lookAt(0, 0.62, 0);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(window.devicePixelRatio || 1);
   renderer.setSize(220, 220);
+  renderer.shadowMap.enabled = true;            // 真实阴影
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
-  // 灯光
-  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-  const sun = new THREE.DirectionalLight(0xfff2df, 1.15);
-  sun.position.set(2.5, 4, 3.5);
+  // ---- 真实光照 ----
+  scene.add(new THREE.HemisphereLight(0xeef3ff, 0x6b5d45, 0.75));
+  const sun = new THREE.DirectionalLight(0xfff1e0, 1.35);
+  sun.position.set(2.4, 3.8, 2.8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -3; sun.shadow.camera.right = 3;
+  sun.shadow.camera.top = 3; sun.shadow.camera.bottom = -3;
+  sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 12;
+  sun.shadow.radius = 4;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.35);
-  fill.position.set(-3, 2, 1);
+  const rim = new THREE.DirectionalLight(0xdfeaff, 0.65);
+  rim.position.set(-1.8, 2.4, -3.2);
+  scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.28);
+  fill.position.set(-3, 1.2, 2.2);
   scene.add(fill);
 
-  // ================= 3D 角色构建器 =================
+  // 阴影承接面（只显示阴影，本身透明）
+  const shadowGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.ShadowMaterial({ opacity: 0.28 })
+  );
+  shadowGround.rotation.x = -Math.PI / 2;
+  shadowGround.position.y = 0;
+  shadowGround.receiveShadow = true;
+  scene.add(shadowGround);
+
+  // ================= 真实感角色构建器 =================
   let pet3d = null;
   let disposeList = [];
 
@@ -124,223 +144,248 @@
   function buildPet3D(p) {
     disposePet();
     const root = new THREE.Group();
+    const furOpts = { roughness: 0.92, metalness: 0 };
     const M = (c, opts) => {
-      const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, metalness: 0 }, opts || {}));
+      const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.92, metalness: 0 }, opts || {}));
       disposeList.push(m); return m;
     };
     const S = (r, sx, sy, sz) => {
-      const g = new THREE.SphereGeometry(r, 24, 20);
+      const g = new THREE.SphereGeometry(r, 32, 24);
       g.scale(sx || 1, sy || 1, sz || 1);
       disposeList.push(g); return g;
     };
+    const mesh = (geo, mat) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      disposeList.push(geo);
+      return m;
+    };
 
-    // ---- 身体 ----
-    const body = new THREE.Mesh(S(0.72, 1, 0.95, 0.86), M(p.color));
-    body.position.y = 0.6;
-    root.add(body);
+    const darkFur = p.pattern === 'panda' ? 0x232326 : null;
 
-    // ---- 肚皮 ----
-    if (p.belly) {
-      const belly = new THREE.Mesh(S(0.5, 1, 1.12, 0.52), M(p.belly));
-      belly.position.set(0, 0.55, 0.32);
-      root.add(belly);
-    }
-
-    // ---- 四肢 ----
-    const legColor = p.pattern === 'panda' ? 0x2b2b30 : p.color;
-    const legMat = M(legColor);
-    const legGeo = new THREE.CapsuleGeometry(0.13, 0.28, 4, 10);
-    disposeList.push(legGeo);
-    [[-0.33, 0.3], [0.33, 0.3], [-0.33, -0.28], [0.33, -0.28]].forEach(([x, z]) => {
-      const leg = new THREE.Mesh(legGeo, legMat);
-      leg.position.set(x, 0.12, z);
-      root.add(leg);
-    });
-    // 企鹅：橙色脚蹼
     if (p.pattern === 'penguin') {
-      const footMat = M(0xf5a623);
-      [[-0.3], [0.3]].forEach(([x]) => {
-        const foot = new THREE.Mesh(S(0.14, 1, 0.4, 1.5), footMat);
-        foot.position.set(x, 0.02, 0.42);
-        root.add(foot);
+      // ---- 企鹅（直立特例）----
+      const bodyM = mesh(S(0.52, 0.85, 1.08, 0.78), M(p.color, furOpts));
+      bodyM.position.y = 0.72; root.add(bodyM);
+      const belly = mesh(S(0.4, 0.92, 1.18, 0.5), M(0xf2f4f8, furOpts));
+      belly.position.set(0, 0.66, 0.26); root.add(belly);
+      const headG = new THREE.Group(); headG.position.set(0, 1.52, 0.08); root.add(headG);
+      const hm = mesh(S(0.36, 1, 0.92, 0.95), M(p.color, furOpts)); headG.add(hm);
+      // 眼
+      const mkEye = (side) => {
+        const g = new THREE.Group(); const s = side < 0 ? -1 : 1;
+        const ball = mesh(S(0.1, 1, 1, 0.5), M(0x1a1a20, { roughness: 0.15 })); g.add(ball);
+        const hl = mesh(S(0.035), M(0xffffff)); hl.position.set(0.03 * s, 0.03, 0.09); g.add(hl);
+        g.position.set(0.17 * s, 0.06, 0.26);
+        headG.add(g); return g;
+      };
+      const eyeL = mkEye(-1), eyeR = mkEye(1);
+      const beak = mesh(new THREE.ConeGeometry(0.09, 0.26, 12), M(0xe8912a, { roughness: 0.5 }));
+      beak.rotation.x = Math.PI / 2.05; beak.position.set(0, -0.02, 0.4); headG.add(beak);
+      // 鳍
+      [[-1], [1]].forEach(([s]) => {
+        const wing = mesh(S(0.1, 0.4, 1.35, 0.65), M(p.color, furOpts));
+        wing.position.set(0.47 * s, 0.78, 0); wing.rotation.z = -0.18 * s;
+        root.add(wing);
       });
+      // 脚蹼
+      const footMat = M(0xe8912a, { roughness: 0.5 });
+      [[-0.18], [0.18]].forEach(([x]) => {
+        const f = mesh(S(0.09, 1, 0.4, 1.7), footMat);
+        f.position.set(x, 0.02, 0.16); root.add(f);
+      });
+      // 尾巴短
+      const tailGroup = new THREE.Group(); tailGroup.position.set(0, 0.62, -0.44); root.add(tailGroup);
+      const stub = mesh(S(0.1, 1, 0.8, 0.9), M(p.color, furOpts)); tailGroup.add(stub);
+      scene.add(root);
+      pet3d = { root, head: headG, tailGroup, eyeL, eyeR, penguin: true };
+      return pet3d;
     }
 
-    // ---- 头部（可转动）----
-    const head = new THREE.Group();
-    head.position.y = 1.72;
-    root.add(head);
-    const headMesh = new THREE.Mesh(S(0.8, 1.08, 1, 1), M(p.color));
-    head.add(headMesh);
+    // ---- 真实四足体态 ----
+    const bodyColor = p.color;
+    const legMat = M(darkFur || bodyColor, furOpts);
 
-    // ---- 耳朵 ----
-    const earColor = p.pattern === 'panda' ? 0x2b2b30 : p.color;
-    const earMat = M(earColor);
-    const innerMat = M(p.innerEar);
+    // 躯干（水平流线体：前胸 + 腹 + 后臀）
+    const torso = mesh(S(0.48, 1.28, 0.82, 0.76), M(bodyColor, furOpts));
+    torso.position.y = 0.66; root.add(torso);
+    const chest = mesh(S(0.4, 0.95, 0.9, 0.82), M(bodyColor, furOpts));
+    chest.position.set(0, 0.62, 0.4); root.add(chest);
+    const hip = mesh(S(0.42, 0.95, 0.92, 0.85), M(bodyColor, furOpts));
+    hip.position.set(0, 0.66, -0.38); root.add(hip);
+    // 胸腹浅色
+    if (p.belly) {
+      const belly = mesh(S(0.34, 1.1, 0.75, 0.45), M(p.belly, furOpts));
+      belly.position.set(0, 0.48, 0.32); root.add(belly);
+    }
+
+    // 四条真实圆柱腿（上粗下细）+ 爪
+    const legGeo = new THREE.CylinderGeometry(0.075, 0.095, 0.5, 12);
+    disposeList.push(legGeo);
+    [[-0.26, 0.34], [0.26, 0.34], [-0.28, -0.36], [0.28, -0.36]].forEach(([x, z]) => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.castShadow = true;
+      leg.position.set(x, 0.3, z);
+      root.add(leg);
+      const paw = mesh(S(0.105, 1, 0.65, 1.3), legMat);
+      paw.position.set(x, 0.05, z + 0.05);
+      root.add(paw);
+    });
+
+    // 头部（位于前胸上方，真实比例）
+    const head = new THREE.Group();
+    head.position.set(0, 1.02, 0.62);
+    root.add(head);
+    const skull = mesh(S(0.4, 1.05, 0.92, 0.95), M(bodyColor, furOpts));
+    head.add(skull);
+    // 口鼻
+    const muzzle = mesh(S(0.21, 1.05, 0.72, 0.95), M(p.belly || bodyColor, furOpts));
+    muzzle.position.set(0, -0.12, 0.3);
+    head.add(muzzle);
+    // 鼻子
+    const nose = mesh(S(0.055, 1, 0.75, 0.85), M(p.nose, { roughness: 0.4 }));
+    nose.position.set(0, -0.03, 0.5);
+    head.add(nose);
+    // 嘴缝
+    const mouth = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), M(0x5a4634, { roughness: 0.6 }));
+    mouth.rotation.z = Math.PI / 2;
+    mouth.position.set(0, -0.14, 0.52);
+    head.add(mouth);
+
+    // 耳朵（贴头自然角度）
+    const earMat = M(darkFur || bodyColor, furOpts);
+    const innerEarMat = M(p.innerEar, furOpts);
     const addEar = (side) => {
       const s = side < 0 ? -1 : 1;
       if (p.ear === 'pointed') {
-        const e = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 12), earMat);
-        e.position.set(0.5 * s, 0.62, -0.05); e.rotation.z = -0.22 * s;
+        const e = mesh(new THREE.ConeGeometry(0.11, 0.3, 10), earMat);
+        e.position.set(0.24 * s, 0.34, -0.08); e.rotation.z = -0.3 * s; e.rotation.x = -0.1;
         head.add(e);
-        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 10), innerMat);
-        inner.position.set(0.5 * s, 0.6, 0.06); inner.rotation.z = -0.22 * s;
+        const inner = mesh(new THREE.ConeGeometry(0.055, 0.16, 8), innerEarMat);
+        inner.position.set(0.23 * s, 0.33, -0.01); inner.rotation.z = -0.3 * s; inner.rotation.x = -0.1;
         head.add(inner);
       } else if (p.ear === 'floppy') {
-        const e = new THREE.Mesh(S(0.17, 0.7, 1.7, 0.55), earMat);
-        e.position.set(0.62 * s, 0.16, 0.02); e.rotation.z = 0.55 * s;
+        const e = mesh(S(0.1, 0.6, 1.8, 0.45), earMat);
+        e.position.set(0.34 * s, 0.02, -0.02); e.rotation.z = 0.7 * s;
         head.add(e);
       } else if (p.ear === 'long') {
-        const e = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 4, 10), earMat);
-        e.position.set(0.3 * s, 0.85, 0); e.rotation.z = -0.14 * s;
+        const e = mesh(new THREE.CapsuleGeometry(0.085, 0.4, 4, 10), earMat);
+        e.position.set(0.18 * s, 0.48, -0.08); e.rotation.z = -0.2 * s; e.rotation.x = -0.12;
         head.add(e);
-        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.38, 4, 10), innerMat);
-        inner.position.set(0.3 * s, 0.85, 0.09); inner.rotation.z = -0.14 * s;
+        const inner = mesh(new THREE.CapsuleGeometry(0.04, 0.26, 4, 10), innerEarMat);
+        inner.position.set(0.18 * s, 0.48, 0.03); inner.rotation.z = -0.2 * s; inner.rotation.x = -0.12;
         head.add(inner);
       } else if (p.ear === 'round') {
-        const e = new THREE.Mesh(S(0.2), earMat);
-        e.position.set(0.52 * s, 0.58, 0);
+        const e = mesh(S(0.12), earMat);
+        e.position.set(0.3 * s, 0.3, -0.08);
         head.add(e);
       } else if (p.ear === 'horns') {
-        const h = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 10), M(0xe8b84a));
-        h.position.set(0.42 * s, 0.62, 0); h.rotation.z = -0.3 * s;
+        const h = mesh(new THREE.ConeGeometry(0.05, 0.2, 10), M(0xd9b64a, { roughness: 0.4 }));
+        h.position.set(0.24 * s, 0.32, -0.05); h.rotation.z = -0.35 * s;
         head.add(h);
       }
     };
     if (p.ear !== 'none') { addEar(-1); addEar(1); }
 
-    // ---- 眼睛（组：视线跟随 + 眨眼）----
+    // 熊猫黑眼圈（贴脸斜椭圆）
     if (p.pattern === 'panda') {
-      const patchMat = M(0x2b2b30);
+      const patchMat = M(0x232326, furOpts);
       [[-1], [1]].forEach(([s]) => {
-        const patch = new THREE.Mesh(S(0.24, 1, 1.3, 0.45), patchMat);
-        patch.position.set(0.33 * s, 0.12, 0.55);
+        const patch = mesh(S(0.13, 0.85, 1.3, 0.4), patchMat);
+        patch.position.set(0.2 * s, 0.05, 0.28);
+        patch.rotation.z = -0.25 * s;
         head.add(patch);
       });
     }
+
+    // 眼睛（真实结构：眼球 + 虹膜 + 瞳孔 + 高光）
     const mkEye = (side) => {
       const g = new THREE.Group();
       const s = side < 0 ? -1 : 1;
-      if (p.eye) {
-        // 彩色虹膜（如火星的绿眼）
-        const iris = new THREE.Mesh(S(0.15, 1, 1.15, 0.6), M(p.eye, { roughness: 0.4 }));
-        g.add(iris);
-        const pupil = new THREE.Mesh(S(0.085, 1, 1.15, 0.6), M(0x1c3a1e, { roughness: 0.3 }));
-        pupil.position.z = 0.035;
-        g.add(pupil);
-      } else {
-        const ball = new THREE.Mesh(S(0.14, 1, 1.15, 0.6), M(0x2a2a30, { roughness: 0.3 }));
-        g.add(ball);
-      }
-      const hl = new THREE.Mesh(S(0.045), M(0xffffff, { roughness: 0.2 }));
-      hl.position.set(0.04 * s, 0.05, 0.1);
+      const ball = mesh(S(0.105, 1, 1, 0.5), M(0xf4f4f6, { roughness: 0.15 }));
+      g.add(ball);
+      const irisColor = p.eye || 0x4a3728;
+      const iris = mesh(S(0.07, 1, 1, 0.35), M(irisColor, { roughness: 0.2 }));
+      iris.position.z = 0.06;
+      g.add(iris);
+      const pupil = mesh(S(0.042, 1, 1, 0.3), M(0x0d0d10, { roughness: 0.15 }));
+      pupil.position.z = 0.09;
+      g.add(pupil);
+      const hl = mesh(S(0.022), M(0xffffff, { roughness: 0.1 }));
+      hl.position.set(0.025 * s, 0.035, 0.115);
       g.add(hl);
-      g.position.set(0.33 * s, 0.12, 0.62);
+      g.position.set(0.19 * s, 0.08, 0.3);
       head.add(g);
       return g;
     };
     const eyeL = mkEye(-1);
     const eyeR = mkEye(1);
 
-    // ---- 鼻子 / 嘴 ----
-    const noseMat = M(p.nose);
-    if (p.pattern === 'penguin') {
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 12), noseMat);
-      beak.rotation.x = Math.PI / 2.1;
-      beak.position.set(0, 0.02, 0.82);
-      head.add(beak);
-    } else {
-      const nose = new THREE.Mesh(S(0.075, 1, 0.8, 0.8), noseMat);
-      nose.position.set(0, -0.02, 0.8);
-      head.add(nose);
-      const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 8, 16, Math.PI), M(0x7a5c3e, { roughness: 0.6 }));
-      mouth.rotation.set(0.3, 0, 0);
-      mouth.position.set(0, -0.16, 0.72);
-      head.add(mouth);
-    }
-    // 腮红
-    const blushMat = M(0xffb3ad, { transparent: true, opacity: 0.5 });
-    [[-1], [1]].forEach(([s]) => {
-      const bl = new THREE.Mesh(S(0.075, 1, 0.6, 0.5), blushMat);
-      bl.position.set(0.56 * s, -0.06, 0.52);
-      head.add(bl);
-    });
-
-    // ---- 尾巴（组：可 3D 摆动）----
+    // 尾巴（真实曲线，从后臀上翘）
     const tailGroup = new THREE.Group();
-    tailGroup.position.set(0.28, 0.52, -0.42);
+    tailGroup.position.set(0, 0.68, -0.6);
     root.add(tailGroup);
     const addTail = () => {
-      const tm = M(p.color);
+      const tm = M(darkFur || bodyColor, furOpts);
       if (p.tail === 'curve') {
-        const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.4, 0.15, -0.1), new THREE.Vector3(0.6, 0.45, -0.05), new THREE.Vector3(0.55, 0.75, 0.05)];
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.09, 10), tm);
+        const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.08, 0.22, -0.12), new THREE.Vector3(0.16, 0.42, -0.14), new THREE.Vector3(0.14, 0.6, -0.06)];
+        const tube = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.075, 12), tm);
         tailGroup.add(tube);
+        const tip = mesh(S(0.078), tm);
+        tip.position.set(0.14, 0.6, -0.06);
+        tailGroup.add(tip);
       } else if (p.tail === 'curl') {
-        const t = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.085, 10, 24, Math.PI * 1.35), tm);
-        t.rotation.set(0.4, 0.5, 0);
+        const t = mesh(new THREE.TorusGeometry(0.22, 0.07, 12, 26, Math.PI * 1.45), tm);
+        t.rotation.set(0.35, 0.4, 0);
         tailGroup.add(t);
       } else if (p.tail === 'fluffy') {
-        const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.35, 0.15, -0.12), new THREE.Vector3(0.6, 0.4, -0.1)];
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.15, 10), tm);
+        const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.1, 0.18, -0.16), new THREE.Vector3(0.18, 0.36, -0.14)];
+        const tube = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.12, 12), tm);
         tailGroup.add(tube);
-        const tip = new THREE.Mesh(S(0.14), M(0xffffff));
-        tip.position.set(0.62, 0.44, -0.1);
+        const tip = mesh(S(0.115), M(0xffffff, furOpts));
+        tip.position.set(0.19, 0.39, -0.14);
         tailGroup.add(tip);
       } else if (p.tail === 'stub') {
-        const t = new THREE.Mesh(S(0.13, 1, 0.8, 0.8), tm);
+        const t = mesh(S(0.09, 1, 0.85, 0.9), tm);
         tailGroup.add(t);
       } else if (p.tail === 'pom') {
-        const t = new THREE.Mesh(S(0.11), M(0xffffff));
+        const t = mesh(S(0.075), M(0xffffff, furOpts));
         tailGroup.add(t);
       } else if (p.tail === 'spike') {
-        const sm = p.pattern === 'spikes' ? tm : M(0xe8b84a);
+        const sm = p.pattern === 'spikes' ? tm : M(0xd9b64a, { roughness: 0.45 });
         for (let i = 0; i < 3; i++) {
-          const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 8), sm);
-          c.position.set(0.06 + i * 0.16, 0.06 + i * 0.14, 0.04 * (i - 1));
-          c.rotation.z = -0.6;
+          const c = mesh(new THREE.ConeGeometry(0.06, 0.2, 10), sm);
+          c.position.set(0.04 + i * 0.11, 0.08 + i * 0.12, 0.03 * (i - 1));
+          c.rotation.z = -0.65;
           tailGroup.add(c);
         }
       }
     };
     if (p.tail !== 'none') addTail();
 
-    // ---- 花纹 ----
+    // 花纹
     if (p.pattern === 'stripes') {
-      // 火星虎斑：额头 M 纹 + 身体弧纹
-      const sm = M(0xd96a08);
-      const stripeGeo = new THREE.CapsuleGeometry(0.038, 0.16, 4, 8);
+      // 火星虎斑：背部三条横纹 + 尾部环纹
+      const sm = M(0xc25e06, furOpts);
+      const stripeGeo = new THREE.CapsuleGeometry(0.035, 0.18, 4, 8);
       disposeList.push(stripeGeo);
-      [[-0.16, 0.62], [0, 0.66], [0.16, 0.62]].forEach(([x, z]) => {
+      [[-0.12, 0.16], [0, 0], [0.12, -0.14]].forEach(([x, z]) => {
         const st = new THREE.Mesh(stripeGeo, sm);
-        st.position.set(x, 0.5, z);
-        st.rotation.z = (x / 0.16) * 0.3;
-        head.add(st);
+        st.castShadow = true;
+        st.position.set(x, 1.02, z + 0.05);
+        st.rotation.z = (x / 0.12) * 0.15;
+        st.rotation.x = Math.PI / 2;
+        root.add(st);
       });
-      const bs1 = new THREE.Mesh(stripeGeo, sm);
-      bs1.position.set(0.55, 0.85, 0.15);
-      bs1.rotation.set(0.3, 0, 1.3);
-      root.add(bs1);
-      const bs2 = new THREE.Mesh(stripeGeo, sm);
-      bs2.position.set(-0.55, 0.85, 0.15);
-      bs2.rotation.set(0.3, 0, 1.3);
-      root.add(bs2);
     }
     if (p.pattern === 'spikes') {
-      // 恐龙背刺
-      const sm = M(0x4a8a5e);
-      for (let i = 0; i < 4; i++) {
-        const c = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 8), sm);
-        c.position.set(0, 1.05 + i * 0.02, -0.42 - i * 0.12);
+      const sm = M(0x4a8a5e, furOpts);
+      for (let i = 0; i < 5; i++) {
+        const c = mesh(new THREE.ConeGeometry(0.05, 0.16, 10), sm);
+        c.position.set(0, 1.0 - i * 0.04, 0.15 - i * 0.16);
         root.add(c);
       }
     }
-
-    // ---- 地面阴影 ----
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.82, 24), M(0x000000, { transparent: true, opacity: 0.12 }));
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.005;
-    root.add(shadow);
 
     scene.add(root);
     return { root, head, tailGroup, eyeL, eyeR };
@@ -365,44 +410,44 @@
     const t = clock.getElapsedTime();
     const now = performance.now() / 1000;
     if (!pet3d) { renderer.render(scene, camera); return; }
-    const { root, head, tailGroup, eyeL, eyeR } = pet3d;
+    const { root, head, tailGroup, eyeL, eyeR, penguin } = pet3d;
 
-    // 呼吸
-    const br = 1 + Math.sin(t * 2.2) * 0.02;
+    // 呼吸（真实轻微起伏）
+    const br = 1 + Math.sin(t * 1.8) * 0.015;
     root.scale.set(1, br, 1);
 
     // 尾巴 3D 摆动
-    tailGroup.rotation.y = Math.sin(t * 2.6) * 0.4;
-    tailGroup.rotation.z = Math.sin(t * 2.6 + 1) * 0.15;
+    tailGroup.rotation.y = Math.sin(t * 1.8) * 0.35;
+    tailGroup.rotation.z = Math.sin(t * 1.8 + 1) * 0.12;
 
     // 眨眼
-    if (blinkT < 0 && Math.random() < 0.008) blinkT = t;
-    const blinking = blinkT >= 0 && (t - blinkT) < 0.14;
-    const eyeScaleY = blinking ? 0.08 : 1;
+    if (blinkT < 0 && Math.random() < 0.006) blinkT = t;
+    const blinking = blinkT >= 0 && (t - blinkT) < 0.13;
+    const eyeScaleY = blinking ? 0.1 : 1;
     eyeL.scale.y = eyeScaleY;
     eyeR.scale.y = eyeScaleY;
-    if (blinkT >= 0 && (t - blinkT) >= 0.14) blinkT = -1;
+    if (blinkT >= 0 && (t - blinkT) >= 0.13) blinkT = -1;
 
-    // 视线跟随（眼组微移）
-    const ex = Math.max(-0.06, Math.min(0.06, mouseX * 0.06));
-    const ey = Math.max(-0.05, Math.min(0.05, mouseY * 0.05));
-    eyeL.position.x = -0.33 + ex;
-    eyeR.position.x = 0.33 + ex;
-    eyeL.position.y = 0.12 + ey;
-    eyeR.position.y = 0.12 + ey;
+    // 视线跟随
+    const ex = Math.max(-0.05, Math.min(0.05, mouseX * 0.05));
+    const ey = Math.max(-0.04, Math.min(0.04, mouseY * 0.04));
+    eyeL.position.x = (penguin ? 0.17 : 0.19) * -1 + ex;
+    eyeR.position.x = (penguin ? 0.17 : 0.19) + ex;
+    eyeL.position.y = (penguin ? 0.06 : 0.08) + ey;
+    eyeR.position.y = (penguin ? 0.06 : 0.08) + ey;
 
-    // 状态动画
+    // 状态动画（真实幅度）
     if (state === 'happy') {
-      root.position.y = Math.abs(Math.sin(t * 9)) * 0.32;
-      head.rotation.z = Math.sin(t * 9) * 0.12;
+      root.position.y = Math.abs(Math.sin(t * 8)) * 0.18;
+      head.rotation.z = Math.sin(t * 8) * 0.08;
     } else if (state === 'walk') {
-      root.rotation.z = Math.sin(t * 11) * 0.06;
-      root.position.y = Math.abs(Math.sin(t * 11)) * 0.05;
+      root.rotation.z = Math.sin(t * 9) * 0.04;
+      root.position.y = Math.abs(Math.sin(t * 9)) * 0.03;
     } else if (state === 'petting') {
-      head.rotation.x = Math.sin(t * 7) * 0.12;
-      root.rotation.z = Math.sin(t * 5) * 0.04;
+      head.rotation.x = Math.sin(t * 6) * 0.08;
+      root.rotation.z = Math.sin(t * 4) * 0.03;
     } else {
-      head.rotation.y = Math.sin(t * 0.5) * 0.3;
+      head.rotation.y = Math.sin(t * 0.4) * 0.22;
       head.rotation.z *= 0.9;
       head.rotation.x *= 0.9;
       root.position.y *= 0.9;
