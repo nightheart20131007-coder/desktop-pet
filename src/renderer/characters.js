@@ -248,9 +248,47 @@
       <path d="M142,162 Q162,158 168,148" stroke="#5cb876" stroke-width="10" fill="none" stroke-linecap="round"/>
     </g>`;
 
+  // 火星（Firestar）：火焰色虎斑姜猫、绿眼睛、站姿，参考《猫武士》主角形象
+  const FIRESTAR = `
+    <defs>
+      <radialGradient id="g13" cx="42%" cy="28%"><stop offset="0%" stop-color="#ffb547"/><stop offset="100%" stop-color="#ee7d0e"/></radialGradient>
+      <radialGradient id="g15" cx="42%" cy="28%"><stop offset="0%" stop-color="#f6943c"/><stop offset="100%" stop-color="#df6c0a"/></radialGradient>
+    </defs>
+    <ellipse cx="100" cy="190" rx="48" ry="8" fill="rgba(0,0,0,0.10)"/>
+    <g>
+      <g class="tail">
+        <path d="M128,148 Q164,134 166,102 Q166,86 156,76" stroke="#ef8320" stroke-width="13" fill="none" stroke-linecap="round"/>
+        <path d="M156,116 Q163,110 165,101 M159,130 Q165,122 166,113" stroke="#d96a08" stroke-width="4" fill="none" stroke-linecap="round"/>
+      </g>
+      <ellipse cx="100" cy="130" rx="40" ry="52" fill="url(#g15)"/>
+      <path d="M78,104 Q74,118 78,132 M70,118 Q66,132 70,146 M124,104 Q128,118 124,132 M132,118 Q136,132 132,146" stroke="#d96a08" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="100" cy="146" rx="20" ry="30" fill="#ffe9c9"/>
+      <rect x="76" y="158" width="14" height="30" rx="7" fill="#f0801b"/>
+      <rect x="108" y="158" width="14" height="30" rx="7" fill="#f0801b"/>
+      <ellipse cx="70" cy="168" rx="13" ry="18" fill="url(#g15)"/>
+      <ellipse cx="130" cy="168" rx="13" ry="18" fill="url(#g15)"/>
+      <path d="M62,42 L66,10 L88,30 Z" fill="#ee7d0e"/><path d="M69,25 L72,33 L79,31 Z" fill="#ff9eb0"/>
+      <path d="M138,42 L134,10 L112,30 Z" fill="#ee7d0e"/><path d="M131,25 L128,33 L121,31 Z" fill="#ff9eb0"/>
+      <ellipse cx="100" cy="66" rx="44" ry="40" fill="url(#g13)"/>
+      <path d="M88,32 L90,50 M100,30 L100,50 M112,32 L110,50" stroke="#d96a08" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <path d="M58,64 L74,62 M60,74 L76,72" stroke="#d96a08" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M142,64 L126,62 M140,74 L124,72" stroke="#d96a08" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <ellipse cx="100" cy="88" rx="22" ry="16" fill="#ffe9c9"/>
+      <ellipse class="eye" cx="76" cy="70" rx="9.5" ry="11" fill="#3f9142"/>
+      <ellipse class="eye" cx="124" cy="70" rx="9.5" ry="11" fill="#3f9142"/>
+      <ellipse class="eye" cx="77" cy="71" rx="4.5" ry="6" fill="#1c3a1e"/>
+      <ellipse class="eye" cx="125" cy="71" rx="4.5" ry="6" fill="#1c3a1e"/>
+      <circle cx="79" cy="67" r="2.6" fill="#eaf6df"/><circle cx="127" cy="67" r="2.6" fill="#eaf6df"/>
+      <path d="M96,84 L104,84 L100,89 Z" fill="#e88a8a"/>
+      <path d="M94,92 Q100,96 106,92" stroke="#8a5a3a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="62" cy="78" rx="8" ry="5" fill="#ffc4a0" opacity="0.55"/>
+      <ellipse cx="138" cy="78" rx="8" ry="5" fill="#ffc4a0" opacity="0.55"/>
+    </g>`;
+
   // 角色注册表
   const CHARACTERS = {
     'cat-warrior': { svg: CAT_WARRIOR, name: '猫武士', greet: '我是猫武士喵！' },
+    'firestar':    { svg: FIRESTAR,    name: '火星',   greet: '我是火星，雷族的火焰！' },
     'thorn-dog':   { svg: THORN_DOG,   name: '线刺狗', greet: '我是线刺狗汪！' },
     'orange-cat':  { svg: ORANGE_CAT,  name: '橘猫',   greet: '我是一只暖橘猫~' },
     'shiba':       { svg: SHIBA,       name: '柴犬',   greet: '柴柴向你报到！' },

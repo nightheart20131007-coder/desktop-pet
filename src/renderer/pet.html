@@ -70,6 +70,13 @@
   .eye { transform-origin: center; transform-box: fill-box; transition: transform 0.12s ease-out; }
   #pet:hover { transform: translateX(-50%) scale(1.06); }
 
+  /* 尾巴摆动（含 .tail 的角色，如火星） */
+  .tail { transform-box: fill-box; transform-origin: 8% 92%; animation: tailsway 2.8s ease-in-out infinite; }
+  @keyframes tailsway {
+    0%,100% { transform: rotate(0deg); }
+    50% { transform: rotate(7deg); }
+  }
+
   /* 抚摸：轻微上下磨蹭 */
   #pet.petting { animation: petting 0.8s ease-in-out infinite; }
   @keyframes petting {
